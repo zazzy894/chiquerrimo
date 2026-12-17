@@ -161,10 +161,10 @@ async function diagnose(mv,reason){const ua=navigator.userAgent;let xr='não';tr
 cta.onclick=()=>{const mv=document.getElementById('mv');if(!mv||!cur)return;
   if(mv.canActivateAR){
     let ok=false;const onStatus=e=>{if(e.detail.status==='session-started'||e.detail.status==='object-placed')ok=true;
-      if(e.detail.status==='failed'){mv.removeEventListener('ar-status',onStatus);openCam(cur,'a sessão de AR falhou ao iniciar')}};
+      if(e.detail.status==='failed'){mv.removeEventListener('ar-status',onStatus);location.href='ar.html?d='+cur.id}};
     mv.addEventListener('ar-status',onStatus);
-    try{mv.activateAR()}catch(e){openCam(cur,'erro ao iniciar AR: '+e.message)}
-  } else openCam(cur,'o navegador informou que não há AR disponível')};
+    try{mv.activateAR()}catch(e){location.href='ar.html?d='+cur.id}
+  } else location.href='ar.html?d='+cur.id};
 async function openCam(i,reason){
   if(!navigator.mediaDevices?.getUserMedia){toastMsg('Este navegador não libera a câmera. Abra o cardápio no Chrome.');return}
   try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});camv.srcObject=st;
