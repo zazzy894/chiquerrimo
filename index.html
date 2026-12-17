@@ -74,6 +74,8 @@ section>.lead{color:var(--ink2);font-size:.92rem;margin:0 0 6px}
 .cam .tip{position:absolute;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2;text-align:center;color:#fff;font-size:.85rem;background:rgba(0,0,0,.45);padding:9px 12px;border-radius:12px}
 .inapp{display:none;background:#FFF6E5;color:#5C4210;border-bottom:1px solid #EAD9B5;padding:12px 18px;font-size:.9rem;text-align:center}
 .inapp.on{display:block}.inapp a{color:var(--green);font-weight:600}
+.diag{position:absolute;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:3;background:rgba(255,255,255,.95);color:#1B1B1A;border-radius:12px;padding:12px 14px;font-size:.82rem;line-height:1.45}
+.diag b{display:block;margin-bottom:4px}.diag code{font-size:.75rem;word-break:break-all;color:#555}
 footer{text-align:center;color:var(--ink2);font-size:.8rem;padding:0 22px 40px}
 footer .w{font:italic 500 1.2rem var(--serif);color:var(--green);display:block;margin-bottom:6px}
 </style></head><body>
@@ -104,7 +106,8 @@ footer .w{font:italic 500 1.2rem var(--serif);color:var(--green);display:block;m
   <div class="top"><div><b id="camn"></b><small>Arraste para girar. Use dois dedos para ajustar o tamanho.</small></div>
     <button class="x" id="camx" aria-label="Fechar câmera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="camslot"></div>
-  <div class="tip" id="camtip">Aponte para a mesa e posicione o prato.</div>
+  <div class="diag" id="diag" hidden></div>
+  <div class="tip" id="camtip">Modo simples: o prato fica sobre a imagem, sem reconhecer a mesa. Tire um print desta tela e me envie.</div>
 </div>
 
 <script>
@@ -151,14 +154,18 @@ function openDish(id,btn){const i=ALL.find(x=>x.id===id);cur=i;opener=btn;
   mv.addEventListener('load',ready,{once:true});setTimeout(ready,4000);
   sheet.hidden=false;sheet.scrollTop=0;requestAnimationFrame(()=>{sheet.classList.add('on');bd.classList.add('on')});document.body.style.overflow='hidden'}
 // 1) AR no Chrome (WebXR)  2) app de AR do Google  3) câmera na página com o prato por cima
+async function diagnose(mv,reason){const ua=navigator.userAgent;let xr='não';try{xr=navigator.xr?(await navigator.xr.isSessionSupported('immersive-ar')?'sim':'não suportado'):'não existe'}catch(e){xr='erro'}
+  const model=(ua.match(/Android [\d.]+; ([^;)]+)/)||[])[1]||'desconhecido', chrome=(ua.match(/Chrome\/(\d+)/)||[])[1]||'não', wv=/; wv\)/.test(ua);
+  diag.innerHTML=`<b>Este celular não reconheceu a superfície</b>Motivo: ${reason}<br>Aparelho: ${model} · Chrome ${chrome}${wv?' · <b style="display:inline;color:#b4532a">aberto dentro de outro app</b>':''}<br>AR no navegador (WebXR): ${xr} · AR disponível: ${mv&&mv.canActivateAR?'sim':'não'}<br><code>${ua}</code>`;
+  diag.hidden=false}
 cta.onclick=()=>{const mv=document.getElementById('mv');if(!mv||!cur)return;
   if(mv.canActivateAR){
     let ok=false;const onStatus=e=>{if(e.detail.status==='session-started'||e.detail.status==='object-placed')ok=true;
-      if(e.detail.status==='failed'){mv.removeEventListener('ar-status',onStatus);openCam(cur)}};
+      if(e.detail.status==='failed'){mv.removeEventListener('ar-status',onStatus);openCam(cur,'a sessão de AR falhou ao iniciar')}};
     mv.addEventListener('ar-status',onStatus);
-    try{mv.activateAR()}catch(e){openCam(cur)}
-  } else openCam(cur)};
-async function openCam(i){
+    try{mv.activateAR()}catch(e){openCam(cur,'erro ao iniciar AR: '+e.message)}
+  } else openCam(cur,'o navegador informou que não há AR disponível')};
+async function openCam(i,reason){
   if(!navigator.mediaDevices?.getUserMedia){toastMsg('Este navegador não libera a câmera. Abra o cardápio no Chrome.');return}
   try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});camv.srcObject=st}
   catch(e){toastMsg(e.name==='NotAllowedError'?'Permita o acesso à câmera para ver o prato na mesa.':'Não foi possível abrir a câmera neste aparelho.');return}
@@ -166,7 +173,7 @@ async function openCam(i){
   camslot.innerHTML=`<model-viewer src="models/${i.id}.glb" camera-controls touch-action="none" disable-pan interaction-prompt="none"
     camera-orbit="0deg 60deg 140%" min-camera-orbit="auto 20deg auto" max-camera-orbit="auto 80deg auto" shadow-intensity="1.2" shadow-softness=".6"
     exposure="1.1" environment-image="neutral" alt="${i.n} em 3D"></model-viewer>`;
-  cam.classList.add('on');document.body.style.overflow='hidden'}
+  cam.classList.add('on');document.body.style.overflow='hidden';diag.hidden=true;diagnose(document.getElementById('mv'),reason||'desconhecido')}
 function closeCam(){cam.classList.remove('on');camslot.innerHTML='';const st=camv.srcObject;if(st)st.getTracks().forEach(t=>t.stop());camv.srcObject=null;if(!cur)document.body.style.overflow=''}
 camx.onclick=closeCam;
 // Aviso quando o site abre dentro de outro app (Claude, Instagram, WhatsApp...), que costuma bloquear a câmera
