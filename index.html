@@ -63,10 +63,22 @@ section>.lead{color:var(--ink2);font-size:.92rem;margin:0 0 6px}
 .note{font-size:.85rem;color:var(--ink2);border-top:1px solid var(--line);padding-top:16px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;font-size:.88rem;z-index:60;opacity:0;transition:.25s;max-width:min(92vw,420px);text-align:center;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.cam{position:fixed;inset:0;z-index:80;background:#000;display:none}
+.cam.on{display:block}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam model-viewer{position:absolute;left:0;right:0;bottom:4%;height:70%;width:100%;background:transparent;--poster-color:transparent}
+.cam .top{position:absolute;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 16px 30px;background:linear-gradient(rgba(0,0,0,.55),transparent);color:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;z-index:2}
+.cam .top b{font:italic 500 1.2rem var(--serif)}.cam .top small{display:block;color:#E4D3B0;font-size:.82rem;margin-top:2px}
+.cam .x{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.92);display:grid;place-items:center;cursor:pointer}
+.cam .x svg{width:18px;height:18px}
+.cam .tip{position:absolute;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2;text-align:center;color:#fff;font-size:.85rem;background:rgba(0,0,0,.45);padding:9px 12px;border-radius:12px}
+.inapp{display:none;background:#FFF6E5;color:#5C4210;border-bottom:1px solid #EAD9B5;padding:12px 18px;font-size:.9rem;text-align:center}
+.inapp.on{display:block}.inapp a{color:var(--green);font-weight:600}
 footer{text-align:center;color:var(--ink2);font-size:.8rem;padding:0 22px 40px}
 footer .w{font:italic 500 1.2rem var(--serif);color:var(--green);display:block;margin-bottom:6px}
 </style></head><body>
 
+<div class="inapp" id="inapp">Para ver os pratos na sua mesa, abra no Chrome. <a id="openChrome" href="#">Abrir no Chrome</a></div>
 <header class="hero">
   <h1>Chiquérrimo</h1><div class="rule" aria-hidden="true"></div>
   <p>Cozinha contemporânea</p><span class="mesa">Mesa 7</span>
@@ -87,6 +99,13 @@ footer .w{font:italic 500 1.2rem var(--serif);color:var(--green);display:block;m
   </div>
 </article>
 <div class="toast" id="toast" role="status"></div>
+<div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="Prato na câmera">
+  <video id="camv" playsinline muted autoplay></video>
+  <div class="top"><div><b id="camn"></b><small>Arraste para girar. Use dois dedos para ajustar o tamanho.</small></div>
+    <button class="x" id="camx" aria-label="Fechar câmera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="camslot"></div>
+  <div class="tip" id="camtip">Aponte para a mesa e posicione o prato.</div>
+</div>
 
 <script>
 const MENU=[
@@ -124,16 +143,35 @@ function openDish(id,btn){const i=ALL.find(x=>x.id===id);cur=i;opener=btn;
   dpair.innerHTML=`Harmoniza com <b>${i.pair}</b>`;df.innerHTML=i.f.map(x=>`<li>${x}</li>`).join('');
   ctasub.textContent='Preparando…';cta.disabled=true;
   media.innerHTML=`<span class="grab" aria-hidden="true"></span><button class="close" aria-label="Fechar">${xIco}</button><img src="img/${i.id}.jpg" alt="${i.n}">
-    <model-viewer id="mv" loading="eager" src="models/${i.id}.glb" ar ar-modes="scene-viewer webxr" ar-scale="fixed" ar-placement="floor" alt="${i.n} em 3D"
+    <model-viewer id="mv" loading="eager" src="models/${i.id}.glb" ar ar-modes="webxr scene-viewer" ar-scale="fixed" ar-placement="floor" alt="${i.n} em 3D"
       style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></model-viewer>`;
   media.querySelector('.close').onclick=closeDish;
   const mv=document.getElementById('mv');
   const ready=()=>{if(cur!==i)return;cta.disabled=false;ctasub.textContent='Abre a câmera'};
   mv.addEventListener('load',ready,{once:true});setTimeout(ready,4000);
   sheet.hidden=false;sheet.scrollTop=0;requestAnimationFrame(()=>{sheet.classList.add('on');bd.classList.add('on')});document.body.style.overflow='hidden'}
-cta.onclick=()=>{const mv=document.getElementById('mv');if(!mv)return;
-  if(mv.canActivateAR)mv.activateAR();
-  else toastMsg('Este aparelho não abre a câmera 3D. Use o Chrome num Android com o “Google Play Services para AR”.')};
+// 1) AR no Chrome (WebXR)  2) app de AR do Google  3) câmera na página com o prato por cima
+cta.onclick=()=>{const mv=document.getElementById('mv');if(!mv||!cur)return;
+  if(mv.canActivateAR){
+    let ok=false;const onStatus=e=>{if(e.detail.status==='session-started'||e.detail.status==='object-placed')ok=true;
+      if(e.detail.status==='failed'){mv.removeEventListener('ar-status',onStatus);openCam(cur)}};
+    mv.addEventListener('ar-status',onStatus);
+    try{mv.activateAR()}catch(e){openCam(cur)}
+  } else openCam(cur)};
+async function openCam(i){
+  if(!navigator.mediaDevices?.getUserMedia){toastMsg('Este navegador não libera a câmera. Abra o cardápio no Chrome.');return}
+  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});camv.srcObject=st}
+  catch(e){toastMsg(e.name==='NotAllowedError'?'Permita o acesso à câmera para ver o prato na mesa.':'Não foi possível abrir a câmera neste aparelho.');return}
+  camn.textContent=i.n;
+  camslot.innerHTML=`<model-viewer src="models/${i.id}.glb" camera-controls touch-action="none" disable-pan interaction-prompt="none"
+    camera-orbit="0deg 60deg 140%" min-camera-orbit="auto 20deg auto" max-camera-orbit="auto 80deg auto" shadow-intensity="1.2" shadow-softness=".6"
+    exposure="1.1" environment-image="neutral" alt="${i.n} em 3D"></model-viewer>`;
+  cam.classList.add('on');document.body.style.overflow='hidden'}
+function closeCam(){cam.classList.remove('on');camslot.innerHTML='';const st=camv.srcObject;if(st)st.getTracks().forEach(t=>t.stop());camv.srcObject=null;if(!cur)document.body.style.overflow=''}
+camx.onclick=closeCam;
+// Aviso quando o site abre dentro de outro app (Claude, Instagram, WhatsApp...), que costuma bloquear a câmera
+(()=>{const ua=navigator.userAgent;const inApp=/Android/.test(ua)&&(/; wv\)/.test(ua)||/Instagram|FBAN|FBAV|WhatsApp|Line\//.test(ua)||!/Chrome\//.test(ua));
+  if(inApp){inapp.classList.add('on');openChrome.href='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end'}})();
 function closeDish(){sheet.classList.remove('on');bd.classList.remove('on');document.body.style.overflow='';cur=null;setTimeout(()=>{if(!cur){sheet.hidden=true;media.innerHTML=''}},300);opener?.focus()}
-bd.onclick=closeDish;addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeDish()});
+bd.onclick=closeDish;addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(cam.classList.contains('on'))closeCam();else if(cur)closeDish()});
 </script></body></html>
