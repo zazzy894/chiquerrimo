@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Chiquérrimo · Cartão da mesa</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@1,6..96,500&family=Jost:wght@400;500;600&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Jost,system-ui,sans-serif;background:#F4F2EE;color:#1B1B1A;text-align:center;padding:24px}
+h1{font:italic 500 1.8rem "Bodoni Moda",Georgia,serif;color:#17332B;margin:6px 0 4px}p{color:#6E6A63;max-width:460px;margin:8px auto;line-height:1.5}
+.card{display:block;margin:18px auto;width:min(86vw,420px);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.15)}
+.print .card{width:10cm;height:14cm;box-shadow:none;border-radius:0}
+.btn{display:inline-block;margin:6px;border:0;border-radius:12px;background:#17332B;color:#fff;font:600 .95rem Jost,sans-serif;padding:12px 18px;text-decoration:none;cursor:pointer}
+@media print{body{background:#fff;padding:0}.no-print{display:none}.card{width:10cm;height:14cm;box-shadow:none;border-radius:0;margin:1cm auto}}
+</style></head><body>
+<div class="no-print"><h1>Cartão da mesa</h1>
+<p>A câmera usa este cartão para saber onde está a mesa e o tamanho real do prato.</p>
+<p><b>Para testar:</b> deixe esta tela aberta num tablet ou outro celular <b>deitado na mesa</b>, ou imprima com 10 cm de largura. Depois, no seu celular, abra o cardápio e toque em “Ver o prato na minha mesa”.</p>
+<button class="btn" onclick="print()">Imprimir (10 × 14 cm)</button><a class="btn" href="./" style="background:#B8935A">Abrir cardápio</a></div>
+<img class="card" src="img/cartao-mesa.png" alt="Cartão da mesa do Chiquérrimo com QR code">
+</body></html>

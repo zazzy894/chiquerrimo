@@ -5,130 +5,78 @@
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 <style>
 *{box-sizing:border-box;margin:0}html,body{height:100%;background:#000;overflow:hidden;font-family:Jost,system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
-#stage{position:fixed;inset:0}#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#proc{display:none}#dots{pointer-events:none}
+#stage{position:fixed;inset:0}
 .top{position:fixed;top:0;left:0;right:0;z-index:5;padding:calc(14px + env(safe-area-inset-top)) 16px 34px;background:linear-gradient(rgba(0,0,0,.6),transparent);display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .top b{font:italic 500 1.25rem "Bodoni Moda",Georgia,serif}.top small{display:block;color:#E4D3B0;font-size:.82rem;margin-top:2px}
 .x{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.92);display:grid;place-items:center;text-decoration:none;color:#1B1B1A;font-size:20px}
 .hint{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:5;text-align:center;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);border-radius:14px;padding:12px 14px;font-size:.92rem;line-height:1.4}
-.hint .bar{height:3px;background:rgba(255,255,255,.2);border-radius:3px;margin-top:9px;overflow:hidden}.hint .bar i{display:block;height:100%;width:0;background:#B8935A;transition:width .3s}
-.reset{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:5;border:0;border-radius:99px;background:rgba(255,255,255,.92);color:#17332B;font:600 .85rem Jost,sans-serif;padding:10px 14px;display:none}
-.start{position:fixed;inset:0;z-index:9;background:#17332B;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:18px}
-.start h1{font:italic 500 2rem "Bodoni Moda",Georgia,serif}.start p{color:#E4D3B0;max-width:320px;line-height:1.5}
+.scan{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);width:58vw;max-width:300px;aspect-ratio:10/14;z-index:4;border:2px solid rgba(228,211,176,.9);border-radius:14px;transition:opacity .3s;pointer-events:none}
+.scan.off{opacity:0}
+.start{position:fixed;inset:0;z-index:9;background:#17332B;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;gap:16px}
+.start h1{font:italic 500 2rem "Bodoni Moda",Georgia,serif}.start p{color:#E4D3B0;max-width:330px;line-height:1.5}
+.start img{width:120px;border-radius:8px;border:2px solid #B8935A}
 .start button{border:0;border-radius:14px;background:#fff;color:#17332B;font:600 1rem Jost,sans-serif;padding:15px 26px}
+.start a{color:#fff;font-size:.9rem}
 .err{color:#ffb4a2}
 </style></head><body>
-<div id="stage"><video id="vid" playsinline muted autoplay></video><canvas id="dots"></canvas><canvas id="proc"></canvas></div>
-<div class="top"><div><b id="title">Prato</b><small id="sub">Ver na minha mesa</small></div><a class="x" href="./" aria-label="Voltar ao cardápio">✕</a></div>
-<button class="reset" id="reset">Reposicionar</button>
-<div class="hint" id="hint">Preparando a câmera…<div class="bar"><i id="prog"></i></div></div>
-<div class="start" id="start"><h1 id="sTitle">Chiquérrimo</h1><p>Aponte a câmera para a mesa e mova o celular devagar para os lados. O prato aparece apoiado na mesa.</p><button id="go">Abrir câmera</button><p class="err" id="err"></p></div>
+<div id="stage"></div>
+<div class="scan" id="scan"></div>
+<div class="top"><div><b id="title">Prato</b><small>Ver na minha mesa</small></div><a class="x" href="./" aria-label="Voltar ao cardápio">✕</a></div>
+<div class="hint" id="hint">Aponte a câmera para o cartão da mesa.</div>
+<div class="start" id="start"><h1 id="sTitle">Chiquérrimo</h1><img src="img/cartao-mesa.png" alt="Cartão da mesa">
+  <p>Aponte a câmera para o <b>cartão com o QR code</b> deitado na mesa. O prato aparece sobre ele, em tamanho real.</p>
+  <button id="go">Abrir câmera</button><a href="cartao.html">Sem o cartão? Abra ou imprima aqui</a><p class="err" id="err"></p></div>
 
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { AlvaAR } from './vendor/alva/alva_ar.js';
-import { AlvaARConnectorTHREE } from './vendor/alva/alva_ar_three.js';
+import { MindARThree } from './vendor/mindar/mindar-image-three.prod.js';
 
 const NAMES={carpaccio:'Carpaccio de wagyu',ravioli:'Ravioli de burrata',file:'Filé ao vinho do Porto',salmao:'Salmão em crosta de ervas',risoto:'Risoto de cogumelos selvagens',petit:'Petit gâteau 70%',brulee:'Crème brûlée',vinho:'Malbec Reserva'};
+const CARD_W=0.10; // largura real do cartão impresso, em metros (1 unidade do MindAR = largura do cartão)
 const id=new URLSearchParams(location.search).get('d')||'file';
 const $=s=>document.getElementById(s);
 $('title').textContent=$('sTitle').textContent=NAMES[id]||'Prato';
-const setHint=(t,p)=>{$('hint').firstChild.nodeValue=t;if(p!=null)$('prog').style.width=p+'%'};
-
-// carrega o modelo enquanto o cliente lê a tela inicial
 const modelP=new GLTFLoader().loadAsync(`models/${id}.glb`).then(g=>g.scene);
 
 $('go').onclick=async()=>{
   $('go').disabled=true;$('go').textContent='Abrindo…';
-  let stream;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}})}
-  catch(e){$('err').textContent=e.name==='NotAllowedError'?'Permita o acesso à câmera e tente de novo.':'Não foi possível abrir a câmera.';$('go').disabled=false;$('go').textContent='Abrir câmera';return}
-  const vid=$('vid');vid.srcObject=stream;await vid.play();
-  try{const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?.()||{};if(cap.focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  try{await start()}catch(e){console.error(e);$('err').textContent=(e&&e.name==='NotAllowedError')?'Permita o acesso à câmera e tente de novo.':'Não foi possível abrir a câmera.';$('go').disabled=false;$('go').textContent='Abrir câmera';return}
   $('start').remove();
-  run(vid);
 };
 
-async function run(vid){
-  const W=innerWidth,H=innerHeight;
-  // a análise roda numa resolução menor (mais rápido), na mesma proporção da tela
-  const PMAX=+new URLSearchParams(location.search).get('p')||640;const k=Math.min(1,PMAX/Math.max(W,H)), PW=Math.round(W*k), PH=Math.round(H*k);
-  const proc=$('proc');proc.width=PW;proc.height=PH;const ctx=proc.getContext('2d',{willReadFrequently:true});
-  const dots=$('dots');dots.width=W;dots.height=H;const dctx=dots.getContext('2d');
-  setHint('Carregando o rastreamento…',10);
-  const alva=await AlvaAR.Initialize(PW,PH);
-  const applyPose=AlvaARConnectorTHREE.Initialize(THREE);
+async function start(){
+  const mindar=new MindARThree({container:$('stage'),imageTargetSrc:'targets/cartao.mind',uiScanning:'no',uiLoading:'no',uiError:'no',
+    filterMinCF:0.0001,filterBeta:0.001,   // suavização forte contra tremor
+    warmupTolerance:3,missTolerance:12});   // tolera perdas rápidas sem sumir
+  const {renderer,scene,camera}=mindar;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;
+  const sun=new THREE.DirectionalLight(0xfff2e0,1.1);sun.position.set(0,2,4);scene.add(sun);
 
-  // cena 3D transparente por cima do vídeo
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(W,H);renderer.setClearColor(0,0);
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
-  Object.assign(renderer.domElement.style,{position:'absolute',inset:'0'});$('stage').appendChild(renderer.domElement);
-  const scene=new THREE.Scene();scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;
-  const sun=new THREE.DirectionalLight(0xfff2e0,1.2);sun.position.set(2,6,3);scene.add(sun);
-  const camera=new THREE.PerspectiveCamera(75,W/H,.01,1000);camera.rotation.reorder('YXZ');scene.add(camera);
-
-  // sombra suave sob o prato
-  const sc=document.createElement('canvas');sc.width=sc.height=128;const sx=sc.getContext('2d');
-  const gr=sx.createRadialGradient(64,64,10,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.55)');gr.addColorStop(1,'rgba(0,0,0,0)');sx.fillStyle=gr;sx.fillRect(0,0,128,128);
-  const shadowTex=new THREE.CanvasTexture(sc);
-
+  const anchor=mindar.addAnchor(0);
   const model=await modelP;
-  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());
-  const footprint=Math.max(size.x,size.z); // em metros (modelos em tamanho real)
+  // prato centralizado sobre o cartão, deitado na mesa, em tamanho real
+  const holder=new THREE.Group();holder.rotation.x=Math.PI/2;holder.position.z=0.002;
+  model.scale.setScalar(1/CARD_W);holder.add(model);
+  const sc=document.createElement('canvas');sc.width=sc.height=128;const sx=sc.getContext('2d');
+  const gr=sx.createRadialGradient(64,64,8,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.5)');gr.addColorStop(1,'rgba(0,0,0,0)');sx.fillStyle=gr;sx.fillRect(0,0,128,128);
+  const box=new THREE.Box3().setFromObject(model),sz=box.getSize(new THREE.Vector3());
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false}));
+  sh.rotation.x=-Math.PI/2;sh.scale.setScalar(Math.max(sz.x,sz.z)*1.2);sh.position.y=.001;holder.add(sh);
+  anchor.group.add(holder);holder.visible=false;
 
-  let anchor=null, frames=0, lost=0, cover=null;
-  function makeAnchor(planePose){
-    anchor=new THREE.Group();applyPose(planePose,anchor.quaternion,anchor.position);
-    // distância câmera→mesa no mapa; assume celular ~60 cm acima da mesa para dar escala real
-    const dist=camera.position.distanceTo(anchor.position)||1;
-    const unitsPerMeter=dist/0.60;
-    const holder=new THREE.Group();holder.rotation.x=Math.PI/2;           // Y do modelo → normal do plano
-    const m=model.clone(true);m.scale.setScalar(unitsPerMeter);holder.add(m);
-    const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));
-    sh.rotation.x=-Math.PI/2;sh.scale.setScalar(footprint*1.25*unitsPerMeter);sh.position.y=.001*unitsPerMeter;holder.add(sh);
-    anchor.add(holder);
-    holder.scale.setScalar(.001);holder.userData.t0=performance.now();anchor.userData.holder=holder;
-    scene.add(anchor);$('reset').style.display='block';
-  }
-  function resetAll(){if(anchor){scene.remove(anchor);anchor=null}alva.reset();$('reset').style.display='none';frames=0}
-  $('reset').onclick=resetAll;
-  // pinça com dois dedos ajusta o tamanho do prato
-  let pinch0=null,userScale=1,scale0=1;const dd=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
-  addEventListener('touchstart',e=>{if(e.touches.length===2){pinch0=dd(e.touches);scale0=userScale}},{passive:true});
-  addEventListener('touchmove',e=>{if(pinch0&&e.touches.length===2){userScale=Math.max(.4,Math.min(2.5,scale0*dd(e.touches)/pinch0))}},{passive:true});
-  addEventListener('touchend',e=>{if(e.touches.length<2)pinch0=null},{passive:true});
-  window.__userScale=()=>userScale;
-  window.__ar={camera,scene,get anchor(){return anchor},THREE};
+  let t0=0;
+  anchor.onTargetFound=()=>{holder.visible=true;t0=performance.now();$('scan').classList.add('off');
+    $('hint').textContent='Pronto! Chegue perto e ande em volta. Mantenha o cartão aparecendo na tela.'};
+  anchor.onTargetLost=()=>{holder.visible=false;$('scan').classList.remove('off');$('hint').textContent='Aponte de novo para o cartão da mesa.'};
 
-  function coverDraw(){ // mesma área visível do vídeo (object-fit: cover)
-    const vw=vid.videoWidth,vh=vid.videoHeight,s=Math.max(PW/vw,PH/vh);cover={w:vw*s,h:vh*s};cover.x=(PW-cover.w)/2;cover.y=(PH-cover.h)/2}
-  setHint('Mova o celular devagar para os lados, apontando para a mesa.',25);
-
-  let last=0;
-  function loop(t){requestAnimationFrame(loop);
-    if(t-last<30)return;last=t;                 // ~30 fps de análise
-    if(!vid.videoWidth)return;if(!cover)coverDraw();
-    ctx.drawImage(vid,cover.x,cover.y,cover.w,cover.h);
-    const pose=alva.findCameraPose(ctx.getImageData(0,0,PW,PH));
-    dctx.clearRect(0,0,W,H);
-    if(pose){lost=0;applyPose(pose,camera.quaternion,camera.position);frames++;
-      if(!anchor){setHint('Superfície encontrada. Mantenha a mesa no centro…',Math.min(95,40+frames*3));
-        if(frames>8&&frames%5===0){const pp=alva.findPlane(300);if(pp){makeAnchor(pp);setHint('Pronto! Ande em volta do prato. Use dois dedos para ajustar o tamanho.',100)}}}
-      if(anchor)anchor.visible=true;
-    }else{lost++;
-      if(anchor){anchor.visible=lost<15;if(lost===15)setHint('Perdi a mesa de vista. Volte a apontar para ela devagar.',null)}
-      else{setHint('Mova o celular devagar para os lados, apontando para a mesa.',25);
-        dctx.fillStyle='rgba(228,211,176,.9)';for(const p of alva.getFramePoints()){dctx.fillRect(p.x/k-1.5,p.y/k-1.5,3,3)}}
-    }
-  }
-  function draw(){requestAnimationFrame(draw);
-    if(anchor){const h=anchor.userData.holder,g=Math.min(1,(performance.now()-h.userData.t0)/450);h.scale.setScalar((.001+(1-Math.pow(1-g,3))*.999)*window.__userScale())}
-    renderer.render(scene,camera)}
-  requestAnimationFrame(draw);
-  {
-  requestAnimationFrame(loop);}
+  await mindar.start();
+  try{const v=document.querySelector('#stage video');const tr=v?.srcObject?.getVideoTracks?.()[0];const cap=tr?.getCapabilities?.()||{};if(cap.focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  renderer.setAnimationLoop(()=>{
+    if(holder.visible){const g=Math.min(1,(performance.now()-t0)/400);holder.scale.setScalar(.6+.4*(1-Math.pow(1-g,3)))}
+    renderer.render(scene,camera)});
+  window.__ar={mindar,anchor,holder,camera};
 }
 </script></body></html>

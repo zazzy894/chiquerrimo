@@ -1,2 +1,1 @@
-Este site usa AlvaAR (https://github.com/alanross/AlvaAR), licenciado sob GPL-3.0 (ver vendor/alva/LICENSE.txt),
-e three.js (MIT) e model-viewer (Apache-2.0).
+Este site usa MindAR (MIT), three.js (MIT) e model-viewer (Apache-2.0).
