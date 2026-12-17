@@ -66,7 +66,7 @@ section>.lead{color:var(--ink2);font-size:.92rem;margin:0 0 6px}
 .cam{position:fixed;inset:0;z-index:80;background:#000;display:none}
 .cam.on{display:block}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cam model-viewer{position:absolute;left:0;right:0;bottom:4%;height:70%;width:100%;background:transparent;--poster-color:transparent}
+.cam model-viewer{position:absolute;left:0;right:0;bottom:4%;height:70%;width:100%;background:transparent;--poster-color:transparent;will-change:transform}
 .cam .top{position:absolute;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 16px 30px;background:linear-gradient(rgba(0,0,0,.55),transparent);color:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;z-index:2}
 .cam .top b{font:italic 500 1.2rem var(--serif)}.cam .top small{display:block;color:#E4D3B0;font-size:.82rem;margin-top:2px}
 .cam .x{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.92);display:grid;place-items:center;cursor:pointer}
@@ -103,7 +103,7 @@ footer .w{font:italic 500 1.2rem var(--serif);color:var(--green);display:block;m
 <div class="toast" id="toast" role="status"></div>
 <div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="Prato na câmera">
   <video id="camv" playsinline muted autoplay></video>
-  <div class="top"><div><b id="camn"></b><small>Arraste para girar. Use dois dedos para ajustar o tamanho.</small></div>
+  <div class="top"><div><b id="camn"></b><small>Mova o celular devagar: o prato fica no lugar.</small></div>
     <button class="x" id="camx" aria-label="Fechar câmera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="camslot"></div>
   <div class="diag" id="diag" hidden></div>
@@ -174,8 +174,26 @@ async function openCam(i,reason){
   camslot.innerHTML=`<model-viewer src="models/${i.id}.glb" camera-controls touch-action="none" disable-pan interaction-prompt="none"
     camera-orbit="0deg 60deg 140%" min-camera-orbit="auto 20deg auto" max-camera-orbit="auto 80deg auto" shadow-intensity="1.2" shadow-softness=".6"
     exposure="1.05" tone-mapping="agx" environment-image="neutral" alt="${i.n} em 3D"></model-viewer>`;
-  cam.classList.add('on');document.body.style.overflow='hidden';diag.hidden=true;diagnose(document.getElementById('mv'),reason||'desconhecido')}
-function closeCam(){cam.classList.remove('on');camslot.innerHTML='';const st=camv.srcObject;if(st)st.getTracks().forEach(t=>t.stop());camv.srcObject=null;if(!cur)document.body.style.overflow=''}
+  cam.classList.add('on');document.body.style.overflow='hidden';diag.hidden=true;
+  const cmv=camslot.querySelector('model-viewer');cmv.addEventListener('load',()=>{if(typeof DeviceOrientationEvent!=='undefined')startGyro(cmv)},{once:true});
+  cmv.addEventListener('camera-change',e=>{if(e.detail.source==='user-interaction'){stopGyro();cmv.style.transform=''}});diagnose(document.getElementById('mv'),reason||'desconhecido')}
+
+// Estabilização pelo giroscópio: o prato fica parado no espaço e a imagem gira em volta dele.
+const GY={on:false,base:null,s:{a:0,b:0},handler:null};
+function angDiff(a,b){let d=a-b;while(d>180)d-=360;while(d<-180)d+=360;return d}
+function startGyro(mv){stopGyro();GY.base=null;GY.s={a:0,b:0};
+  const fov=62, ppd=()=>innerHeight/fov; // pixels por grau (campo de visão típico da câmera traseira)
+  GY.handler=e=>{if(e.alpha==null)return;
+    if(!GY.base){GY.base={a:e.alpha,b:e.beta};return}
+    const da=angDiff(e.alpha,GY.base.a), db=e.beta-GY.base.b;
+    GY.s.a+= (da-GY.s.a)*.18; GY.s.b+=(db-GY.s.b)*.18;   // filtro passa-baixa contra tremor
+    const dx=GY.s.a*ppd(), dy=GY.s.b*ppd();
+    mv.style.transform=`translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0)`;
+    const phi=Math.max(25,Math.min(80,60-GY.s.b*.6)), theta=-GY.s.a*.35;
+    mv.cameraOrbit=`${theta.toFixed(1)}deg ${phi.toFixed(1)}deg 140%`};
+  addEventListener('deviceorientation',GY.handler);GY.on=true}
+function stopGyro(){if(GY.handler)removeEventListener('deviceorientation',GY.handler);GY.handler=null;GY.on=false}
+function closeCam(){stopGyro();cam.classList.remove('on');camslot.innerHTML='';const st=camv.srcObject;if(st)st.getTracks().forEach(t=>t.stop());camv.srcObject=null;if(!cur)document.body.style.overflow=''}
 camx.onclick=closeCam;
 // Aviso quando o site abre dentro de outro app (Claude, Instagram, WhatsApp...), que costuma bloquear a câmera
 (()=>{const ua=navigator.userAgent;const inApp=/Android/.test(ua)&&(/; wv\)/.test(ua)||/Instagram|FBAN|FBAV|WhatsApp|Line\//.test(ua)||!/Chrome\//.test(ua));
