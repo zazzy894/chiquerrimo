@@ -146,7 +146,7 @@ function openDish(id,btn){const i=ALL.find(x=>x.id===id);cur=i;opener=btn;
   dpair.innerHTML=`Harmoniza com <b>${i.pair}</b>`;df.innerHTML=i.f.map(x=>`<li>${x}</li>`).join('');
   ctasub.textContent='Preparando…';cta.disabled=true;
   media.innerHTML=`<span class="grab" aria-hidden="true"></span><button class="close" aria-label="Fechar">${xIco}</button><img src="img/${i.id}.jpg" alt="${i.n}">
-    <model-viewer id="mv" loading="eager" src="models/${i.id}.glb" ar ar-modes="webxr scene-viewer" ar-scale="fixed" ar-placement="floor" alt="${i.n} em 3D"
+    <model-viewer id="mv" loading="eager" src="models/${i.id}.glb" ar ar-modes="webxr scene-viewer" ar-scale="fixed" ar-placement="floor" xr-environment tone-mapping="agx" shadow-intensity="1" shadow-softness=".7" alt="${i.n} em 3D"
       style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></model-viewer>`;
   media.querySelector('.close').onclick=closeDish;
   const mv=document.getElementById('mv');
@@ -167,12 +167,13 @@ cta.onclick=()=>{const mv=document.getElementById('mv');if(!mv||!cur)return;
   } else openCam(cur,'o navegador informou que não há AR disponível')};
 async function openCam(i,reason){
   if(!navigator.mediaDevices?.getUserMedia){toastMsg('Este navegador não libera a câmera. Abra o cardápio no Chrome.');return}
-  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});camv.srcObject=st}
+  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});camv.srcObject=st;
+    try{const tr=st.getVideoTracks()[0],cap=tr.getCapabilities?.()||{};if(cap.focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}}
   catch(e){toastMsg(e.name==='NotAllowedError'?'Permita o acesso à câmera para ver o prato na mesa.':'Não foi possível abrir a câmera neste aparelho.');return}
   camn.textContent=i.n;
   camslot.innerHTML=`<model-viewer src="models/${i.id}.glb" camera-controls touch-action="none" disable-pan interaction-prompt="none"
     camera-orbit="0deg 60deg 140%" min-camera-orbit="auto 20deg auto" max-camera-orbit="auto 80deg auto" shadow-intensity="1.2" shadow-softness=".6"
-    exposure="1.1" environment-image="neutral" alt="${i.n} em 3D"></model-viewer>`;
+    exposure="1.05" tone-mapping="agx" environment-image="neutral" alt="${i.n} em 3D"></model-viewer>`;
   cam.classList.add('on');document.body.style.overflow='hidden';diag.hidden=true;diagnose(document.getElementById('mv'),reason||'desconhecido')}
 function closeCam(){cam.classList.remove('on');camslot.innerHTML='';const st=camv.srcObject;if(st)st.getTracks().forEach(t=>t.stop());camv.srcObject=null;if(!cur)document.body.style.overflow=''}
 camx.onclick=closeCam;
