@@ -76,18 +76,38 @@ section>.lead{color:var(--ink2);font-size:.92rem;margin:0 0 6px}
 .inapp.on{display:block}.inapp a{color:var(--green);font-weight:600}
 .diag{position:absolute;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:3;background:rgba(255,255,255,.95);color:#1B1B1A;border-radius:12px;padding:12px 14px;font-size:.82rem;line-height:1.45}
 .diag b{display:block;margin-bottom:4px}.diag code{font-size:.75rem;word-break:break-all;color:#555}
+.welcome{position:fixed;inset:0;z-index:90;color:#F6F1E6;display:flex;flex-direction:column;justify-content:flex-end;padding:0 26px calc(34px + env(safe-area-inset-bottom));
+  background:#17332B url(https://images.unsplash.com/photo-1643101570532-88c8ecc07c1f?w=1200&q=75&auto=format&fit=crop) center/cover;transition:opacity .45s,visibility .45s}
+.welcome::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,30,25,.25) 0%,rgba(15,30,25,.55) 45%,#17332B 88%)}
+.welcome>*{position:relative}.welcome.gone{opacity:0;visibility:hidden}
+.welcome .mesa{display:inline-block;align-self:flex-start;border:1px solid rgba(228,211,176,.55);border-radius:99px;padding:5px 14px;font-size:.85rem;color:#E4D3B0;margin-bottom:18px}
+.welcome h1{font:italic 500 clamp(3rem,14vw,4.6rem)/.95 var(--serif);letter-spacing:-.02em}
+.welcome .rule{width:44px;height:1px;background:var(--brass);margin:18px 0 14px}
+.welcome p{color:#E4D3B0;font-size:1rem;line-height:1.5;max-width:360px;margin:0}
+.welcome .go{margin-top:26px;border:0;border-radius:14px;background:#F6F1E6;color:#17332B;font:600 1.05rem var(--sans);padding:16px;width:100%;max-width:420px;cursor:pointer}
+.welcome .how{margin-top:14px;display:flex;gap:10px;align-items:center;color:#E4D3B0;font-size:.88rem}
+.welcome .how svg{width:22px;height:22px;flex:none;color:var(--brass)}
+@media(prefers-reduced-motion:reduce){.welcome{transition:none}}
 footer{text-align:center;color:var(--ink2);font-size:.8rem;padding:0 22px 40px}
 footer .w{font:italic 500 1.2rem var(--serif);color:var(--green);display:block;margin-bottom:6px}
 </style></head><body>
 
 <div class="inapp" id="inapp">Para ver os pratos na sua mesa, abra no Chrome. <a id="openChrome" href="#">Abrir no Chrome</a></div>
+<section class="welcome" id="welcome" aria-label="Boas-vindas">
+  <span class="mesa" id="wmesa">Mesa 7</span>
+  <h1>Chiquérrimo</h1><div class="rule" aria-hidden="true"></div>
+  <p>Cozinha contemporânea. Escolha seu prato e veja como ele chega à sua mesa antes de pedir.</p>
+  <button class="go" id="wgo">Ver cardápio</button>
+  <div class="how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
+    <span>Em cada prato, toque em “Ver o prato na minha mesa” e aponte a câmera para o cartão da mesa.</span></div>
+</section>
 <header class="hero">
   <h1>Chiquérrimo</h1><div class="rule" aria-hidden="true"></div>
   <p>Cozinha contemporânea</p><span class="mesa">Mesa 7</span>
 </header>
 <nav class="tabs" aria-label="Seções do cardápio"><div class="in" id="tabs"></div></nav>
 <main id="menu"></main>
-<footer><span class="w">Chiquérrimo</span>Preços em reais. Serviço de 10% opcional.</footer>
+<footer><span class="w">Chiquérrimo</span>Preços em reais. Serviço de 10% opcional.<br><small style="opacity:.7">Fotos ilustrativas: Unsplash</small></footer>
 
 <div class="backdrop" id="bd"></div>
 <article class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="dn" hidden>
@@ -125,6 +145,15 @@ const MENU=[
  {cat:'Vinhos',lead:'Seleção da adega, servida em taça.',items:[
   {id:'vinho',n:'Malbec Reserva',d:'Mendoza, Argentina. Taça de 150 ml. Frutas negras, especiarias e taninos macios.',p:62,pair:'Filé ao vinho do Porto',f:['150 ml','Tinto']}]}];
 const ALL=MENU.flatMap(c=>c.items);
+(()=>{const q=new URLSearchParams(location.search),m=q.get('mesa');if(m){wmesa.textContent='Mesa '+m;document.querySelectorAll('.hero .mesa').forEach(e=>e.textContent='Mesa '+m)}
+  let seen=false;try{seen=sessionStorage.getItem('chq-welcome')==='1'}catch(e){}
+  if(seen||location.hash)welcome.remove();else{document.body.style.overflow='hidden';
+    wgo.onclick=()=>{welcome.classList.add('gone');document.body.style.overflow='';try{sessionStorage.setItem('chq-welcome','1')}catch(e){};setTimeout(()=>welcome.remove(),500)}}})();
+// Fotos reais (Unsplash, licença de uso livre). Se falhar, usa a renderização local.
+const PH={file:'1694345598429-00511c301452',carpaccio:'1769638913675-49d0fc2ca54c',ravioli:'1797120041841-7c1670120763',salmao:'1748712831461-9fbf45338e13',
+  risoto:'1572424075298-e17403e6f3bf',petit:'1673551490812-eaee2e9bf0ef',brulee:'1676300184943-09b2a08319a3',vinho:'1474722883778-792e7990302f'};
+const photo=(id,w)=>`https://images.unsplash.com/photo-${PH[id]}?w=${w}&q=80&auto=format&fit=crop`;
+const imgTag=(id,w,cls,alt)=>`<img ${cls?`class="${cls}"`:''} src="${photo(id,w)}" alt="${alt}" loading="lazy" onerror="this.onerror=null;this.src='img/${id}.jpg'">`;
 const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const xIco='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
@@ -132,7 +161,7 @@ tabs.innerHTML=MENU.map((c,k)=>`<a href="#c${k}">${c.cat}</a>`).join('');
 menu.innerHTML=MENU.map((c,k)=>`<section id="c${k}"><h2>${c.cat}</h2>${c.lead?`<p class="lead">${c.lead}</p>`:''}${c.items.map(i=>`
   <button class="item" data-id="${i.id}"><div><h3>${i.n}</h3><p>${i.d}</p>
   <div class="price">${brl(i.p)}${i.chef?`<span class="chef">${i.chef}</span>`:''}</div></div>
-  <img class="thumb" src="img/${i.id}.jpg" alt=""></button>`).join('')}</section>`).join('');
+  ${imgTag(i.id,240,"thumb","")}</button>`).join('')}</section>`).join('');
 menu.querySelectorAll('.item').forEach(b=>b.onclick=()=>openDish(b.dataset.id,b));
 const links=[...tabs.querySelectorAll('a')];links[0].classList.add('on');
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('on',a.hash==='#'+e.target.id));tabs.querySelector('a.on')?.scrollIntoView({inline:'center',block:'nearest'})}}),{rootMargin:'-35% 0px -60% 0px'});
@@ -145,7 +174,7 @@ function openDish(id,btn){const i=ALL.find(x=>x.id===id);cur=i;opener=btn;
   dn.textContent=i.n;dp.textContent=brl(i.p);dd.textContent=i.d;
   dpair.innerHTML=`Harmoniza com <b>${i.pair}</b>`;df.innerHTML=i.f.map(x=>`<li>${x}</li>`).join('');
   ctasub.textContent='Preparando…';cta.disabled=true;
-  media.innerHTML=`<span class="grab" aria-hidden="true"></span><button class="close" aria-label="Fechar">${xIco}</button><img src="img/${i.id}.jpg" alt="${i.n}">
+  media.innerHTML=`<span class="grab" aria-hidden="true"></span><button class="close" aria-label="Fechar">${xIco}</button>${imgTag(i.id,1000,"",i.n)}
     <model-viewer id="mv" loading="eager" src="models/${i.id}.glb" ar ar-modes="webxr scene-viewer" ar-scale="fixed" ar-placement="floor" xr-environment tone-mapping="agx" shadow-intensity="1" shadow-softness=".7" alt="${i.n} em 3D"
       style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></model-viewer>`;
   media.querySelector('.close').onclick=closeDish;

@@ -65,18 +65,47 @@ async function start(){
   const box=new THREE.Box3().setFromObject(model),sz=box.getSize(new THREE.Vector3());
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false}));
   sh.rotation.x=-Math.PI/2;sh.scale.setScalar(Math.max(sz.x,sz.z)*1.2);sh.position.y=.001;holder.add(sh);
-  anchor.group.add(holder);holder.visible=false;
+  // ---- Estabilizador: o prato não segue o cartão diretamente; segue uma pose suavizada ----
+  const stable=new THREE.Group();stable.matrixAutoUpdate=false;stable.add(holder);scene.add(stable);holder.visible=false;
+  const ST={has:false,pos:new THREE.Vector3(),quat:new THREE.Quaternion(),sc:new THREE.Vector3(1,1,1),since:0,lastSeen:0};
+  const tP=new THREE.Vector3(),tQ=new THREE.Quaternion(),tS=new THREE.Vector3();
+  function stabilize(now){
+    const g=anchor.group;
+    if(g.visible){g.matrix.decompose(tP,tQ,tS);
+      const okPose=Number.isFinite(tP.x+tP.y+tP.z+tQ.x+tQ.y+tQ.z+tQ.w)&&tS.x>1e-6;
+      if(okPose){
+      if(!ST.has){ST.pos.copy(tP);ST.quat.copy(tQ);ST.sc.copy(tS);ST.has=true;ST.since=now}
+      else{const dPos=ST.pos.distanceTo(tP)/Math.max(ST.sc.x,1e-6);           // em larguras de cartão
+        const dAng=2*Math.acos(Math.min(1,Math.abs(ST.quat.dot(tQ))))*180/Math.PI;
+        const locked=now-ST.since>1000;                                       // após 1 s de leitura firme
+        const deadPos=locked?.03:.012, deadAng=locked?2.5:1.2;               // tremores abaixo disso são ignorados
+        if(dPos>deadPos||dAng>deadAng){
+          const big=dPos>.25||dAng>12;                                        // movimento real (ex.: cartão mudou de lugar)
+          const a=big?.35:(locked?.06:.15);
+          ST.pos.lerp(tP,a);ST.quat.slerp(tQ,a).normalize();ST.sc.lerp(tS,a);if(big)ST.since=now}
+      }
+      ST.lastSeen=now}}
+    const show=ST.has&&now-ST.lastSeen<900;                                   // segura o prato por ~1 s se o cartão sumir
+    if(show){stable.matrix.compose(ST.pos,ST.quat,ST.sc);stable.matrixWorldNeedsUpdate=true}
+    else if(ST.has&&now-ST.lastSeen>=900){ST.has=false}
+    return show}
 
   let t0=0;
-  anchor.onTargetFound=()=>{holder.visible=true;t0=performance.now();$('scan').classList.add('off');
-    $('hint').textContent='Pronto! Chegue perto e ande em volta. Mantenha o cartão aparecendo na tela.'};
-  anchor.onTargetLost=()=>{holder.visible=false;$('scan').classList.remove('off');$('hint').textContent='Aponte de novo para o cartão da mesa.'};
+  let shown=false;
+  anchor.onTargetFound=()=>{$('scan').classList.add('off');$('hint').textContent='Analisando a mesa… segure o celular parado por um instante.'};
+  anchor.onTargetLost=()=>{};
 
   await mindar.start();
   try{const v=document.querySelector('#stage video');const tr=v?.srcObject?.getVideoTracks?.()[0];const cap=tr?.getCapabilities?.()||{};if(cap.focusMode?.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
-  renderer.setAnimationLoop(()=>{
-    if(holder.visible){const g=Math.min(1,(performance.now()-t0)/400);holder.scale.setScalar(.6+.4*(1-Math.pow(1-g,3)))}
+  renderer.setAnimationLoop(()=>{const now=performance.now();
+    const show=stabilize(now);
+    if(show&&!shown){shown=true;t0=now}
+    if(!show&&shown){shown=false;$('scan').classList.remove('off');$('hint').textContent='Aponte de novo para o cartão da mesa.'}
+    if(show&&now-ST.since>1000&&$('hint').dataset.s!=='lock'){$('hint').dataset.s='lock';$('hint').textContent='Prato fixado na mesa. Chegue perto e ande em volta.'}
+    if(!show)$('hint').dataset.s='';
+    holder.visible=show;
+    if(show){const g=Math.min(1,(now-t0)/400);holder.scale.setScalar(.6+.4*(1-Math.pow(1-g,3)))}
     renderer.render(scene,camera)});
-  window.__ar={mindar,anchor,holder,camera};
+  window.__ar={mindar,anchor,holder,camera,ST};
 }
 </script></body></html>
